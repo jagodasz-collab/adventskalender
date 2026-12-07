@@ -641,7 +641,7 @@
         <div class="body">${esc(g.text)}</div>${g.bild ? `<img src="${esc(g.bild)}" alt="">` : ''}
         ${(g.momente || []).map(m => `<div class="moment">${m.titel ? `<div class="mt">${esc(m.titel)}</div>` : ''}${
           m.video ? `<video src="${esc(m.video)}" ${m.poster ? `poster="${esc(m.poster)}"` : ''} controls playsinline preload="metadata"></video>`
-          : m.bild ? `<img src="${esc(m.bild)}" alt="">` : ''}${m.text ? `<div class="body">${esc(m.text)}</div>` : ''}</div>`).join('')}
+          : [].concat(m.bild || []).map(b => `<img src="${esc(b)}" alt="" loading="lazy">`).join('')}${m.text ? `<div class="body">${esc(m.text)}</div>` : ''}</div>`).join('')}
         ${g.schluss ? `<div class="body">${esc(g.schluss)}</div>` : ''}
         ${(g.downloads || []).map(d => `<a class="dl" href="${esc(d[1])}" download>⬇ ${esc(d[0])}</a>`).join('')}
         <div class="sig">${esc(g.gruss || 'Jagoda')}</div></div>`;
