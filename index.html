@@ -153,6 +153,10 @@
   .letter .body{margin-top:18px;font-size:16.5px;line-height:1.6;white-space:pre-wrap}
   .letter .sig{margin-top:18px;text-align:right;font-family:"Snell Roundhand","Bradley Hand","Segoe Script",cursive;font-size:26px;color:#7a0d1f}
   .letter img{width:100%;border-radius:4px;margin-top:14px}
+  .letter video{width:100%;border-radius:4px;margin-top:14px;background:#000;display:block}
+  .letter .moment{margin-top:22px;padding-top:16px;border-top:1px dashed #c9a27a}
+  .letter .moment .mt{font:12px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:#a3142a;text-align:center}
+  .letter .moment .body{margin-top:10px}
   .revbar{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(14px + env(safe-area-inset-bottom));display:flex;justify-content:center;gap:10px;
     background:linear-gradient(transparent,rgba(7,2,10,.95) 40%);font:12px var(--mono);opacity:0;animation:fade 1s 2s forwards;z-index:2}
   .revbar button{background:none;border:1px solid var(--gold);border-radius:6px;color:var(--gold);padding:8px 12px;cursor:pointer}
@@ -635,6 +639,10 @@
     } else {
       box.innerHTML = `<div class="gift letter"><span class="door-l">${label}</span>
         <div class="body">${esc(g.text)}</div>${g.bild ? `<img src="${esc(g.bild)}" alt="">` : ''}
+        ${(g.momente || []).map(m => `<div class="moment">${m.titel ? `<div class="mt">${esc(m.titel)}</div>` : ''}${
+          m.video ? `<video src="${esc(m.video)}" ${m.poster ? `poster="${esc(m.poster)}"` : ''} controls playsinline preload="metadata"></video>`
+          : m.bild ? `<img src="${esc(m.bild)}" alt="">` : ''}${m.text ? `<div class="body">${esc(m.text)}</div>` : ''}</div>`).join('')}
+        ${g.schluss ? `<div class="body">${esc(g.schluss)}</div>` : ''}
         ${(g.downloads || []).map(d => `<a class="dl" href="${esc(d[1])}" download>⬇ ${esc(d[0])}</a>`).join('')}
         <div class="sig">${esc(g.gruss || 'Jagoda')}</div></div>`;
     }
