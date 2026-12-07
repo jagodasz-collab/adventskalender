@@ -91,6 +91,17 @@
   .choices{display:flex;flex-direction:column;gap:8px;margin:10px 0 6px}
   .choices button{background:#04130a;border:1px solid #145c30;border-radius:8px;padding:11px 12px;text-align:left;cursor:pointer;color:var(--fg);font-size:14px}
   .choices button:active{background:#0c3a1c}
+  .zoombox{position:relative;width:100%;max-width:420px;aspect-ratio:1;overflow:hidden;border:1px solid var(--fg);border-radius:8px;margin:12px 0 4px;box-shadow:0 0 14px rgba(57,255,122,.25);background:#000}
+  .zoombox img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform 1.4s cubic-bezier(.2,.7,.2,1),filter 1.4s}
+  .zoombox .scan{position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(0,0,0,.18) 0 2px,transparent 2px 4px);pointer-events:none}
+  .zoombox .lvl{position:absolute;right:8px;bottom:6px;font-size:11px;color:var(--fg);background:rgba(0,0,0,.6);padding:2px 6px;border-radius:4px}
+  .envs{display:flex;flex-direction:column;gap:14px;margin-top:18px}
+  .env{position:relative;height:152px;border-radius:6px;background:linear-gradient(160deg,#f6ecd8,#e8d7b5);box-shadow:0 3px 10px rgba(80,40,10,.25);cursor:pointer;overflow:hidden;border:1px solid #cdb48a}
+  .env:before{content:"";position:absolute;left:0;right:0;top:0;height:64px;background:linear-gradient(160deg,#efe0c2,#dcc59b);clip-path:polygon(0 0,100% 0,50% 100%);filter:drop-shadow(0 1px 0 #c2a676)}
+  .env .seal{position:absolute;left:50%;top:46px;width:38px;height:38px;margin-left:-19px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#d33a4a,#8c0f1f 70%);box-shadow:0 2px 4px rgba(0,0,0,.35);color:#f8d7a0;font:700 17px Georgia,serif;display:flex;align-items:center;justify-content:center}
+  .env .an{position:absolute;left:10px;right:10px;bottom:12px;line-height:1.15;text-align:center;font-family:"Snell Roundhand","Bradley Hand","Segoe Script",cursive;font-size:21px;color:#5a2a14}
+  .env.shake{animation:shake .4s}
+  .envmsg{font:12.5px var(--mono);color:#7a0d1f;text-align:center;min-height:1.4em;margin-top:6px}
   .choices button.no{border-color:var(--err);color:var(--err);opacity:.6}
   .songs{display:flex;flex-direction:column;gap:9px;margin:12px 0 6px}
   .song{display:flex;gap:8px;align-items:stretch}
@@ -153,6 +164,9 @@
   .letter .body{margin-top:18px;font-size:16.5px;line-height:1.6;white-space:pre-wrap}
   .letter .sig{margin-top:18px;text-align:right;font-family:"Snell Roundhand","Bradley Hand","Segoe Script",cursive;font-size:26px;color:#7a0d1f}
   .letter img{width:100%;border-radius:4px;margin-top:14px}
+  .letter .voice{margin-top:18px;padding:14px;border:1px solid #c9a27a;border-radius:8px;background:rgba(255,255,255,.35);text-align:center}
+  .letter .voice .vt{font:13px var(--mono);color:#7a0d1f;margin-bottom:10px}
+  .letter .voice audio{width:100%}
   .letter video{width:100%;border-radius:4px;margin-top:14px;background:#000;display:block}
   .letter .moment{margin-top:22px;padding-top:16px;border-top:1px dashed #c9a27a}
   .letter .moment .mt{font:12px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:#a3142a;text-align:center}
@@ -353,6 +367,7 @@
       if (r.typ === 'schach') await schach(r, l);
       else if (r.typ === 'auswahl') await auswahl(r, l);
       else if (r.typ === 'lieder') await lieder(r, l);
+      else if (r.typ === 'bild') await bildRaetsel(r, l);
       else await antwort(r, l);
       pruefe(l);
       zeile('');
@@ -406,6 +421,56 @@
           zeile('✗ falsch', 'err');
           try { await frost(f[(fails - 1) % f.length]); } catch(_) {}
         };
+      } catch(e){ fehler(e); }
+    });
+  }
+
+  // ---------- Rätsel: Bild (stark gezoomt, zoomt bei Fehlern heraus) ----------
+  async function bildRaetsel(r, l){
+    const runden = r.runden || [r];
+    for (let k = 0; k < runden.length; k++){
+      if (runden.length > 1){ zeile(''); zeile(`[ Bild ${k + 1} von ${runden.length} ]`, 'warn'); }
+      if (k > 0 && runden[k].intro) for (const s of [].concat(runden[k].intro)) await frost(s);
+      await bildRunde(runden[k], l, r.falsch);
+    }
+  }
+  function bildRunde(r, l, falschAlle){
+    return new Promise(async (fertig, fehler) => {
+      try {
+        const stufen = r.zoom || [7, 4, 2.4, 1.5];
+        const box = document.createElement('div'); box.className = 'zoombox';
+        const img = document.createElement('img'); img.src = r.bild; img.alt = '';
+        const [fx, fy] = r.fokus || [50, 50];
+        const lvl = document.createElement('div'); lvl.className = 'lvl';
+        box.append(img, Object.assign(document.createElement('div'), {className: 'scan'}), lvl);
+        let s = 0;
+        // Fokuspunkt in die Mitte holen, ohne über den Bildrand hinauszuschieben
+        const blick = z => { const c = (p) => Math.min(Math.max(p, 50 / z), 100 - 50 / z); return `scale(${z}) translate(${50 - c(fx)}%, ${50 - c(fy)}%)`; };
+        const setze = () => { img.style.transform = blick(stufen[s]); img.style.filter = s < stufen.length - 1 ? 'saturate(.6) contrast(1.1)' : 'none'; lvl.textContent = `ZOOM ${stufen[s].toFixed(1)}×`; };
+        setze();
+        await new Promise(res => { if (img.complete) res(); else { img.onload = res; img.onerror = res; } });
+        term.appendChild(box); scroll();
+        for (const z of [].concat(r.frage)) { await tippe(z, 'ask', 16); }
+        const wahl = document.createElement('div'); wahl.className = 'choices';
+        let fails = 0;
+        r.optionen.forEach((o, i) => {
+          const b = document.createElement('button'); b.textContent = o;
+          b.onclick = async () => {
+            if (l !== lauf || b.disabled) return;
+            if (i === r.richtig){
+              wahl.querySelectorAll('button').forEach(x => x.disabled = true);
+              img.style.transform = 'scale(1)'; img.style.filter = 'none'; lvl.textContent = 'ZOOM 1.0×';
+              zeile('> ' + o, 'cmd'); zeile('✓ richtig', 'ok'); chime();
+              await pause(1500, l); fertig(); return;
+            }
+            b.classList.add('no'); b.disabled = true; buzz(); fails++;
+            if (s < stufen.length - 1){ s++; setze(); }
+            const f = r.falsch || falschAlle || ['Falsch. Ich zoome raus. Widerwillig.'];
+            try { await frost(f[(fails - 1) % f.length]); } catch(_) {}
+          };
+          wahl.appendChild(b);
+        });
+        term.appendChild(wahl); scroll();
       } catch(e){ fehler(e); }
     });
   }
@@ -642,7 +707,10 @@
         ${(g.momente || []).map(m => `<div class="moment">${m.titel ? `<div class="mt">${esc(m.titel)}</div>` : ''}${
           m.video ? `<video src="${esc(m.video)}" ${m.poster ? `poster="${esc(m.poster)}"` : ''} controls playsinline preload="metadata"></video>`
           : [].concat(m.bild || []).map(b => `<img src="${esc(b)}" alt="" loading="lazy">`).join('')}${m.text ? `<div class="body">${esc(m.text)}</div>` : ''}</div>`).join('')}
+        ${g.audio ? `<div class="voice"><div class="vt">🎧 ${esc(g.audioTitel || 'Sprachnachricht von Jagoda')}</div><audio controls preload="metadata" src="${esc(g.audio)}"></audio></div>` : ''}
         ${g.schluss ? `<div class="body">${esc(g.schluss)}</div>` : ''}
+        ${g.umschlaege ? `<div class="envs">${g.umschlaege.map((u, i) => `<div class="env" data-i="${i}"><div class="seal">J</div><div class="an">${esc(u)}</div></div>`).join('')}</div><div class="envmsg" id="envmsg"></div>` : ''}
+        ${g.nachsatz ? `<div class="body">${esc(g.nachsatz)}</div>` : ''}
         ${(g.downloads || []).map(d => `<a class="dl" href="${esc(d[1])}" download>⬇ ${esc(d[0])}</a>`).join('')}
         <div class="sig">${esc(g.gruss || 'Jagoda')}</div></div>`;
     }
@@ -650,6 +718,11 @@
       <div class="revbar"><button id="zurueck">← Tresor</button><button id="nochmal">Rätsel nochmal</button></div>`);
     $('reveal').classList.add('on');
     $('reveal').scrollTop = 0;
+    box.querySelectorAll('.env').forEach(e => e.onclick = () => {
+      const m = g.verweigert || ['F.R.O.S.T.: Zugriff verweigert. Dieser Umschlag existiert nur auf Papier.'];
+      e.classList.remove('shake'); void e.offsetWidth; e.classList.add('shake'); buzz();
+      $('envmsg').textContent = m[(+e.dataset.i) % m.length];
+    });
     if (frisch) chime();
     schnee();
     $('zurueck').onclick = () => { stopAudio(); $('reveal').classList.remove('on'); lauf++; zeigeHome(); };
