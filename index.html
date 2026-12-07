@@ -432,7 +432,20 @@
   // ---------- Rätsel: Lieder (Hörproben, ohne Titel) ----------
   const audio = new Audio(); audio.preload = 'none';
   let audioBtn = null;
-  function stopAudio(){ audio.pause(); if (audioBtn){ audioBtn.classList.remove('on'); audioBtn.firstChild.textContent = audioBtn.dataset.label; } audioBtn = null; }
+  audio.setAttribute('playsinline', ''); let audioAlt = [];
+  function stopAudio(){ audio.pause(); if (audioBtn){ audioBtn.classList.remove('on'); audioBtn.firstChild.textContent = audioBtn.dataset.label; audioBtn.querySelector('.bar').style.width = '0'; } audioBtn = null; audioAlt = []; }
+  // Ein Link geht nicht (abgelaufen, Netz, Safari)? Dann den nächsten probieren.
+  function spiele(liste){
+    audioAlt = liste.filter((u, i) => u && liste.indexOf(u) === i);
+    const naechster = () => {
+      const u = audioAlt.shift();
+      if (!u){ zeile('✗ Lied lädt gerade nicht – Internet prüfen und nochmal tippen.', 'err'); stopAudio(); return; }
+      audio.src = u; audio.load();
+      audio.play().catch(e => { if (e && e.name === 'NotAllowedError'){ zeile('✗ Abspielen blockiert – nochmal tippen.', 'err'); stopAudio(); } });
+    };
+    audio.onerror = () => { if (audioBtn) naechster(); };
+    naechster();
+  }
   audio.addEventListener('timeupdate', () => { if (audioBtn && audio.duration) audioBtn.querySelector('.bar').style.width = (audio.currentTime / audio.duration * 100) + '%'; });
   audio.addEventListener('ended', stopAudio);
   function lieder(r, l){
@@ -454,7 +467,7 @@
           play.onclick = () => {
             if (audioBtn === play){ stopAudio(); return; }
             stopAudio(); audioBtn = play; play.classList.add('on'); play.firstChild.textContent = `❚❚  Lied ${i + 1}`;
-            audio.src = urls[i]; audio.play().catch(() => { zeile('✗ Abspielen blockiert – nochmal tippen.', 'err'); stopAudio(); });
+            spiele([urls[i], r.lieder[i].url]);
           };
           const pick = document.createElement('button'); pick.className = 'pick'; pick.textContent = 'Das ist es';
           pick.onclick = async () => {
