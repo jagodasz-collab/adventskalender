@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#030a05">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="F.R.O.S.T.">
+<link rel="apple-touch-icon" href="icon.png">
+<title>F.R.O.S.T. · Tresor</title>
+<style>
+  :root{
+    --bg:#030a05; --fg:#39ff7a; --dim:#1f9a4a; --err:#ff4d5e; --warn:#ffd166; --ice:#8fe3ff;
+    --sq-l:#123f22; --sq-d:#0a2814; --gold:#e8c170;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Courier New", monospace;
+    --chess: "Apple Symbols","Segoe UI Symbol","DejaVu Sans","Noto Sans Symbols2",serif;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font-family:var(--mono)}
+  body{overflow:hidden}
+  body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:90;
+    background:repeating-linear-gradient(0deg,rgba(0,0,0,.18) 0 1px,transparent 1px 3px);mix-blend-mode:multiply}
+  body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:89;
+    background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.6) 100%)}
+  button{font:inherit;color:inherit}
+  .view{position:fixed;inset:0;display:none;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+  .view.on{display:flex}
+
+  /* ---------- Tresor (Startseite) ---------- */
+  #home{overflow-y:auto}
+  .hhead{padding:26px 16px 10px;text-align:center;text-shadow:0 0 8px rgba(57,255,122,.55)}
+  .hhead pre{margin:0;font-size:min(2.9vw,13px);line-height:1.15}
+  .hhead .status{margin-top:12px;font-size:13px;color:var(--dim)}
+  .hhead .status b{color:var(--fg)}
+  .frostline{margin:16px auto 4px;max-width:420px;padding:0 18px;font-size:13px;color:var(--ice);text-shadow:0 0 6px rgba(143,227,255,.4);min-height:3em}
+  .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;padding:14px 16px 26px;max-width:460px;width:100%;margin:0 auto}
+  .door{aspect-ratio:1;border:1px solid #145c30;background:#04130a;border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;cursor:pointer;position:relative;padding:0}
+  .door .n{font-size:22px;font-weight:700}
+  .door .s{font-size:9px;letter-spacing:.08em;color:var(--dim)}
+  .door.locked{opacity:.45;border-style:dashed}
+  .door.locked .n{color:var(--dim)}
+  .door.open{border-color:var(--fg);box-shadow:0 0 14px rgba(57,255,122,.45),inset 0 0 12px rgba(57,255,122,.15);animation:breathe 2.2s ease-in-out infinite}
+  @keyframes breathe{50%{box-shadow:0 0 24px rgba(57,255,122,.75),inset 0 0 16px rgba(57,255,122,.25)}}
+  .door.done{border-color:var(--gold);background:#1a1206}
+  .door.done .n{color:var(--gold)} .door.done .s{color:#b8944f}
+  .door.big{grid-column:1 / -1;aspect-ratio:auto;padding:16px 0;flex-direction:row;gap:12px}
+  .door.big .s{font-size:11px}
+  .toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);opacity:0;transition:.3s;
+    background:#031018;border:1px solid var(--ice);color:var(--ice);padding:10px 14px;border-radius:8px;font-size:13px;max-width:88vw;z-index:80;text-align:center}
+  .toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+
+  /* ---------- Terminal (Türchen) ---------- */
+  .topbar{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid #0f3a1d;font-size:12px;color:var(--dim)}
+  .topbar button{background:none;border:1px solid #145c30;border-radius:6px;padding:5px 10px;color:var(--fg);cursor:pointer}
+  #term{flex:1;overflow-y:auto;padding:14px 14px 8px;font-size:14px;line-height:1.5;text-shadow:0 0 6px rgba(57,255,122,.45)}
+  .line{white-space:pre-wrap;word-break:break-word;min-height:1.5em}
+  .cmd{color:#c8ffd9} .cmd::before{content:"$ ";color:var(--dim)}
+  .dim{color:var(--dim)}
+  .err{color:var(--err);text-shadow:0 0 6px rgba(255,77,94,.5)}
+  .ok{color:var(--fg);font-weight:700}
+  .warn{color:var(--warn);text-shadow:0 0 6px rgba(255,209,102,.4)}
+  .frost{color:var(--ice);text-shadow:0 0 6px rgba(143,227,255,.45)}
+  .frost::before{content:"FROST> ";color:#3f9bbb}
+  .ask{color:#fff;font-weight:600;text-shadow:0 0 6px rgba(255,255,255,.3)}
+  .cursor{display:inline-block;width:.6em;height:1.1em;background:currentColor;vertical-align:-2px;animation:blink 1s steps(1) infinite}
+  @keyframes blink{50%{opacity:0}}
+
+  .boardwrap{margin:12px auto 6px;width:min(92vw,400px)}
+  .board{display:grid;grid-template-columns:repeat(8,1fr);border:1px solid var(--dim);box-shadow:0 0 18px rgba(57,255,122,.25)}
+  .sq{aspect-ratio:1;display:flex;align-items:center;justify-content:center;position:relative;
+      font-family:var(--chess);font-size:min(9vw,40px);line-height:1;cursor:pointer;user-select:none;border:0;padding:0}
+  .sq.l{background:var(--sq-l)} .sq.d{background:var(--sq-d)}
+  .sq.last{box-shadow:inset 0 0 0 100px rgba(143,227,255,.16)}
+  .pw{color:#eafff0;text-shadow:0 0 1px #000,0 0 2px #000,0 0 8px rgba(57,255,122,.8)}
+  .pb{color:#020603;text-shadow:0 0 1px var(--fg),0 0 1px var(--fg),0 0 3px var(--fg)}
+  .sq.sel{outline:2px solid var(--fg);outline-offset:-2px;background:#1d6b38}
+  .sq.tgt::after{content:"";width:26%;height:26%;border-radius:50%;background:rgba(57,255,122,.55);position:absolute}
+  .sq.tgt.cap::after{width:84%;height:84%;background:transparent;border:2px solid rgba(57,255,122,.7)}
+  .sq.hint{animation:pulse 1s ease-in-out infinite}
+  @keyframes pulse{50%{background:#2a8f4c}}
+  .sq.mate{background:#6b0f19 !important;animation:matepulse .6s ease-in-out 4}
+  @keyframes matepulse{50%{background:#c01a2c}}
+  .sq .c{position:absolute;font-family:var(--mono);font-size:9px;color:var(--dim);opacity:.8}
+  .sq .cf{left:3px;bottom:2px} .sq .cr{right:3px;top:2px}
+  .shake{animation:shake .4s}
+  @keyframes shake{20%,60%{transform:translateX(-7px)}40%,80%{transform:translateX(7px)}}
+  .caption{font-size:12px;color:var(--dim);text-align:center;margin-top:6px}
+
+  .choices{display:flex;flex-direction:column;gap:8px;margin:10px 0 6px}
+  .choices button{background:#04130a;border:1px solid #145c30;border-radius:8px;padding:11px 12px;text-align:left;cursor:pointer;color:var(--fg);font-size:14px}
+  .choices button:active{background:#0c3a1c}
+  .choices button.no{border-color:var(--err);color:var(--err);opacity:.6}
+  .tipbtn{background:none;border:1px dashed #145c30;border-radius:6px;color:var(--dim);padding:6px 10px;margin:8px 0;cursor:pointer;font-size:12px}
+
+  #prompt{display:flex;align-items:center;gap:6px;border-top:1px solid #0f3a1d;padding:10px 14px;background:#020703}
+  #prompt span{color:var(--dim);font-size:13px}
+  #in{flex:1;min-width:0;background:transparent;border:0;outline:0;color:var(--fg);font:16px var(--mono);caret-color:var(--fg)}
+  #in::placeholder{color:#155f2f}
+  #prompt.off{display:none}
+
+  /* ---------- Start ---------- */
+  #start{position:fixed;inset:0;z-index:95;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;cursor:pointer;text-align:center;padding:24px}
+  #start pre{margin:0;font-size:min(3vw,14px);line-height:1.15;text-shadow:0 0 8px rgba(57,255,122,.6)}
+  #start .tap{font-size:15px;animation:blink 1.2s steps(1) infinite}
+  #start .sub{font-size:12px;color:var(--dim)}
+
+  .glitch{animation:glitch .9s steps(2) both}
+  @keyframes glitch{
+    0%{filter:none;transform:none}
+    15%{transform:translate(4px,-2px) skewX(8deg);filter:hue-rotate(90deg) contrast(2)}
+    30%{transform:translate(-6px,3px);clip-path:inset(20% 0 40% 0)}
+    45%{transform:translate(3px,0) skewX(-12deg);filter:invert(1)}
+    60%{clip-path:inset(60% 0 5% 0);transform:translate(-3px,-4px)}
+    80%{filter:brightness(3);opacity:.6}
+    100%{opacity:0}
+  }
+
+  /* ---------- Geschenk ---------- */
+  #reveal{position:fixed;inset:0;z-index:70;display:none;flex-direction:column;align-items:center;justify-content:center;padding:22px 22px 70px;
+    background:radial-gradient(ellipse at 50% 30%,#3a0a12 0%,#14040a 60%,#07020a 100%);overflow-y:auto}
+  #reveal.on{display:flex}
+  #snow{position:fixed;inset:0;pointer-events:none}
+  .gift{position:relative;opacity:0;transform:perspective(800px) rotateY(90deg) scale(.8);margin:auto 0}
+  #reveal.on .gift{animation:flipin 1.1s cubic-bezier(.2,.9,.25,1.15) .25s forwards}
+  @keyframes flipin{to{opacity:1;transform:perspective(800px) rotateY(0) scale(1)}}
+  .ticket{width:min(88vw,370px);padding:30px 24px 22px;border-radius:18px;text-align:center;color:#fff6e6;
+    background:linear-gradient(160deg,#a3142a 0%,#7a0d1f 55%,#5b0817 100%);
+    box-shadow:0 20px 60px rgba(0,0,0,.6),0 0 0 2px var(--gold) inset,0 0 0 7px #a3142a inset,0 0 0 8px rgba(232,193,112,.6) inset;
+    font-family:Georgia,"Times New Roman",serif}
+  .gift .door-l{font:600 11px/1 var(--mono);letter-spacing:.28em;color:var(--gold);text-transform:uppercase}
+  .ticket h1{margin:14px 0 4px;font-size:15px;font-weight:400;letter-spacing:.42em;color:var(--gold)}
+  .ticket .big{font-size:44px;line-height:1.05;margin:10px 0 6px;font-style:italic;text-shadow:0 2px 12px rgba(0,0,0,.35)}
+  .ticket .what{font-size:17px;margin-bottom:18px}
+  .rule{height:1px;background:linear-gradient(90deg,transparent,var(--gold),transparent);margin:16px 0}
+  .ticket .row{display:flex;justify-content:space-between;font-size:13px;margin:6px 0;gap:10px}
+  .ticket .row b{color:var(--gold);font-weight:400}
+  .ticket .fine{font-size:10.5px;color:#f3d9b0;opacity:.85;margin-top:14px;line-height:1.5}
+  .ticket .code{font:11px var(--mono);color:var(--gold);opacity:.8;margin-top:10px;letter-spacing:.08em}
+  .star{position:absolute;top:-16px;left:50%;transform:translateX(-50%);font-size:30px;filter:drop-shadow(0 0 10px #ffd86b)}
+  .letter{width:min(90vw,390px);padding:30px 26px 26px;border-radius:6px;color:#3a2412;
+    background:linear-gradient(170deg,#fffaf0,#f6ead2);box-shadow:0 20px 60px rgba(0,0,0,.6);font-family:Georgia,"Times New Roman",serif}
+  .letter .door-l{color:#a3142a;text-align:center;display:block}
+  .letter .body{margin-top:18px;font-size:16.5px;line-height:1.6;white-space:pre-wrap}
+  .letter .sig{margin-top:18px;text-align:right;font-family:"Snell Roundhand","Bradley Hand","Segoe Script",cursive;font-size:26px;color:#7a0d1f}
+  .letter img{width:100%;border-radius:4px;margin-top:14px}
+  .revbar{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(14px + env(safe-area-inset-bottom));display:flex;justify-content:center;gap:10px;
+    background:linear-gradient(transparent,rgba(7,2,10,.95) 40%);font:12px var(--mono);opacity:0;animation:fade 1s 2s forwards;z-index:2}
+  .revbar button{background:none;border:1px solid var(--gold);border-radius:6px;color:var(--gold);padding:8px 12px;cursor:pointer}
+  .revhint{position:fixed;left:0;right:0;bottom:calc(62px + env(safe-area-inset-bottom));text-align:center;font:11px var(--mono);color:var(--gold);opacity:0;animation:fade 1s 2.4s forwards;z-index:2}
+  @keyframes fade{to{opacity:.9}}
+</style>
+</head>
+<body>
+
+<div id="start">
+<pre>
+ ___   ___    ___   ___  _____
+| __| | _ \  / _ \ / __||_   _|
+| _|  |   / | (_) |\__ \  | |
+|_|() |_|_\()\___/ |___/()|_|()
+</pre>
+  <div class="tap">▶ tippen zum Verbinden</div>
+  <div class="sub">Ton an lohnt sich 🔊</div>
+</div>
+
+<!-- Tresor -->
+<div id="home" class="view">
+  <div class="hhead">
+<pre>
+ _____ ___ ___ ___  ___  ___
+|_   _| _ \ __/ __|/ _ \| _ \
+  | | |   / _|\__ \ (_) |   /
+  |_| |_|_\___|___/\___/|_|_\
+</pre>
+    <div class="status" id="status"></div>
+  </div>
+  <div class="frostline" id="frostline"></div>
+  <div class="grid" id="grid"></div>
+</div>
+
+<!-- Türchen -->
+<div id="doorview" class="view">
+  <div class="topbar"><button id="back">← Tresor</button><span id="doorlabel"></span></div>
+  <div id="term"></div>
+  <form id="prompt" autocomplete="off">
+    <span>marius@nordpol:~$</span>
+    <input id="in" placeholder="Antwort …" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send">
+  </form>
+</div>
+
+<div id="reveal"><canvas id="snow"></canvas><div id="giftbox"></div></div>
+<div class="toast" id="toast"></div>
+
+<script src="tueren.js"></script>
+<script>
+(() => {
+  const JAHR = 2026, ERSTE = 8, LETZTE = 24;
+  const TUEREN = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(window.TUEREN), c => c.charCodeAt(0))));
+  const $ = id => document.getElementById(id);
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+  // Vorschau für Jagoda: URL mit #vorschau öffnet alle Türen (wird gemerkt, #normal schaltet aus)
+  if (location.hash === '#vorschau') localStorage.setItem('vorschau', '1');
+  if (location.hash === '#normal') localStorage.removeItem('vorschau');
+  const VORSCHAU = localStorage.getItem('vorschau') === '1';
+
+  const geloest = new Set(JSON.parse(localStorage.getItem('geloest') || '[]'));
+  const merke = tag => { geloest.add(tag); localStorage.setItem('geloest', JSON.stringify([...geloest])); };
+  const offen = tag => VORSCHAU || Date.now() >= new Date(JAHR, 11, tag).getTime();
+
+  // ---------- Ton ----------
+  let ac = null;
+  function tone(freq, dur = .03, vol = .025, type = 'square', when = 0){
+    if (!ac) return;
+    const t = ac.currentTime + when, o = ac.createOscillator(), g = ac.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur + .02);
+  }
+  const click = () => tone(700 + Math.random() * 500, .015, .012);
+  const buzz = () => { tone(140, .25, .05, 'sawtooth'); tone(110, .3, .04, 'sawtooth', .12); };
+  const chime = () => [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, .5, .05, 'triangle', i * .11));
+
+  function toast(text){
+    const t = $('toast'); t.textContent = text; t.classList.add('on');
+    clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 3200);
+  }
+
+  // ---------- Tresor ----------
+  const LAUNEN = [
+    'Ich habe alles verschlüsselt. Du hast keine Chance.',
+    'Ein Mensch gegen eine Maschine. Wie niedlich.',
+    'Ich lerne aus jeder Niederlage. Du nicht.',
+  ];
+  function frostLaune(){
+    const n = [...geloest].length;
+    if (n === 0) return LAUNEN[0];
+    if (n >= LETZTE - ERSTE + 1) return 'Alle Dateien freigegeben. Ich … verstehe es jetzt.';
+    return [
+      'Eine Datei verloren. Zufall.',
+      'Zwei Dateien. Ich passe meine Strategie an.',
+      'Drei. Das war nicht vorgesehen.',
+      'Ich habe meine Firewall verdoppelt.',
+      'Warum lächelst du, wenn du gewinnst? Unlogisch.',
+      'Ich analysiere die freigegebenen Dateien. Sie ergeben keinen Sinn. Und trotzdem …',
+    ][Math.min(n - 1, 5)];
+  }
+  async function zeigeHome(){
+    document.querySelectorAll('.view').forEach(v => v.classList.remove('on'));
+    $('home').classList.add('on');
+    const grid = $('grid'); grid.innerHTML = '';
+    const total = LETZTE - ERSTE + 1;
+    $('status').innerHTML = `<b>${[...geloest].filter(t => t >= ERSTE).length}</b> / ${total} Dateien zurückgeholt`;
+    for (let tag = ERSTE; tag <= LETZTE; tag++){
+      const b = document.createElement('button');
+      const auf = offen(tag), fertig = geloest.has(tag);
+      b.className = 'door ' + (fertig ? 'done' : auf ? 'open' : 'locked') + (tag === 24 ? ' big' : '');
+      b.innerHTML = `<span class="n">${tag}</span><span class="s">${tag === 24 ? 'FINALE · ' : ''}${fertig ? '★ frei' : auf ? 'bereit' : '🔒'}</span>`;
+      b.onclick = () => {
+        if (!auf){ buzz(); toast(`FROST> Zugriff erst am ${tag}. Dezember. Geduld ist auch eine Strategie.`); return; }
+        click(); oeffneTuer(tag);
+      };
+      grid.appendChild(b);
+    }
+    const fl = $('frostline'); fl.textContent = '';
+    const text = 'FROST> ' + frostLaune();
+    for (const ch of text){ fl.textContent += ch; await sleep(18); }
+  }
+
+  // ---------- Terminal ----------
+  const term = $('term'), input = $('in');
+  let lauf = 0;                     // erhöht sich bei jedem Wechsel → alte Abläufe brechen ab
+  let beiEingabe = null;
+  const scroll = () => { term.scrollTop = term.scrollHeight; };
+
+  async function tippe(text, cls = '', speed = 22){
+    const meinLauf = lauf;
+    const el = document.createElement('div');
+    el.className = 'line ' + cls;
+    const cur = document.createElement('span'); cur.className = 'cursor';
+    term.appendChild(el); el.appendChild(cur);
+    for (let i = 0; i < text.length; i++){
+      if (meinLauf !== lauf) throw 'abbruch';
+      cur.before(text[i]);
+      if (i % 2 === 0 && text[i] !== ' ') click();
+      scroll();
+      await sleep(speed + (Math.random() < .05 ? 80 : 0));
+    }
+    cur.remove();
+    return el;
+  }
+  const frost = (t, s = 20) => tippe(t, 'frost', s);
+  function zeile(text, cls = ''){
+    const el = document.createElement('div');
+    el.className = 'line ' + cls; el.textContent = text;
+    term.appendChild(el); scroll(); return el;
+  }
+  const pruefe = l => { if (l !== lauf) throw 'abbruch'; };
+  const pause = async (ms, l) => { await sleep(ms); pruefe(l); };
+
+  $('prompt').addEventListener('submit', e => {
+    e.preventDefault();
+    if (!beiEingabe) return;
+    const raw = input.value;
+    if (!raw.trim()) return;
+    input.value = '';
+    beiEingabe(raw);
+  });
+  const prompt = (an, ph = 'Antwort …') => { $('prompt').classList.toggle('off', !an); input.placeholder = ph; };
+
+  $('back').onclick = () => { lauf++; beiEingabe = null; zeigeHome(); };
+
+  // ---------- Türchen ----------
+  async function oeffneTuer(tag, nochmal = false){
+    lauf++; const l = lauf;
+    document.querySelectorAll('.view').forEach(v => v.classList.remove('on'));
+    const dv = $('doorview'); dv.classList.add('on'); dv.classList.remove('glitch');
+    term.innerHTML = ''; beiEingabe = null; prompt(false);
+    const t = TUEREN[tag];
+    $('doorlabel').textContent = t ? `Tür ${tag} · ${t.titel}` : `Tür ${tag}`;
+    try {
+      await tippe(`open tuer_${String(tag).padStart(2,'0')}.gift`, 'cmd', 30);
+      if (!t){
+        await frost('Diese Datei ist noch zu stark verschlüsselt.');
+        await frost('Komm später wieder. Oder gar nicht. Mir egal.');
+        return;
+      }
+      if (geloest.has(tag) && !nochmal){
+        zeile('✓ bereits entschlüsselt', 'ok');
+        await pause(500, l);
+        zeigeGeschenk(tag, t, false);
+        return;
+      }
+      zeile('✗ verschlüsselt. Schlüssel benötigt.', 'err'); buzz();
+      await pause(400, l);
+      for (const s of t.intro){ await frost(s); await pause(250, l); }
+      zeile('');
+      const r = t.raetsel;
+      if (r.typ === 'schach') await schach(r, l);
+      else if (r.typ === 'auswahl') await auswahl(r, l);
+      else await antwort(r, l);
+      pruefe(l);
+      zeile('');
+      for (const s of (t.outro || [])){ await frost(s); await pause(300, l); }
+      await entschluesseln(tag, l);
+      merke(tag);
+      dv.classList.add('glitch'); buzz();
+      await pause(850, l);
+      zeigeGeschenk(tag, t, true);
+    } catch (e){ if (e !== 'abbruch') throw e; }
+  }
+
+  async function entschluesseln(tag, l){
+    await tippe(`decrypt tuer_${String(tag).padStart(2,'0')}.gift`, 'cmd', 26);
+    const bar = zeile('', 'ok');
+    for (let i = 0; i <= 20; i++){
+      pruefe(l);
+      const hex = Array.from({length: 5}, () => Math.floor(Math.random()*256).toString(16).padStart(2,'0')).join(' ');
+      bar.textContent = '[' + '█'.repeat(i) + '░'.repeat(20 - i) + '] ' + String(i * 5).padStart(3) + '%  ' + hex;
+      tone(300 + i * 40, .03, .02); scroll();
+      await sleep(70 + Math.random() * 60);
+    }
+    zeile('✓ entschlüsselt. Absender: Jagoda ♥', 'ok');
+    chime();
+    await pause(900, l);
+  }
+
+  // ---------- Rätsel: Antwort eintippen ----------
+  const norm = s => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .replace(/ß/g, 'ss').replace(/[^a-z0-9]/g, '');
+  function antwort(r, l){
+    return new Promise(async (fertig, fehler) => {
+      try {
+        for (const s of [].concat(r.frage)) { await tippe(s, 'ask', 16); }
+        let fails = 0;
+        const tippBtn = () => {
+          if (!r.tipps || !r.tipps.length) return;
+          const b = document.createElement('button'); b.className = 'tipbtn'; b.textContent = '? Tipp anfordern';
+          b.onclick = () => { const i = Math.min(b.dataset.n | 0, r.tipps.length - 1); zeile('tipp: ' + r.tipps[i], 'warn'); b.dataset.n = i + 1; if (i + 1 >= r.tipps.length) b.remove(); };
+          term.appendChild(b); scroll();
+        };
+        tippBtn();
+        prompt(true, r.platzhalter || 'Antwort …');
+        beiEingabe = async raw => {
+          if (l !== lauf) return;
+          zeile(raw, 'cmd');
+          const ok = r.antworten.some(a => norm(a) === norm(raw) || (r.enthaelt && norm(raw).includes(norm(a))));
+          if (ok){ beiEingabe = null; prompt(false); zeile('✓ Schlüssel akzeptiert', 'ok'); chime(); fertig(); return; }
+          fails++; buzz(); term.classList.add('shake'); setTimeout(() => term.classList.remove('shake'), 400);
+          const f = r.falsch || ['Falsch.', 'Wieder falsch. Ich speichere das.', 'Ich könnte das ewig machen.'];
+          zeile('✗ falsch', 'err');
+          try { await frost(f[(fails - 1) % f.length]); } catch(_) {}
+        };
+      } catch(e){ fehler(e); }
+    });
+  }
+
+  // ---------- Rätsel: Auswahl ----------
+  function auswahl(r, l){
+    return new Promise(async (fertig, fehler) => {
+      try {
+        for (const s of [].concat(r.frage)) { await tippe(s, 'ask', 16); }
+        const box = document.createElement('div'); box.className = 'choices';
+        let fails = 0;
+        r.optionen.forEach((o, i) => {
+          const b = document.createElement('button'); b.textContent = o;
+          b.onclick = async () => {
+            if (l !== lauf || b.disabled) return;
+            if (i === r.richtig){ box.querySelectorAll('button').forEach(x => x.disabled = true); zeile('> ' + o, 'cmd'); zeile('✓ Schlüssel akzeptiert', 'ok'); chime(); fertig(); return; }
+            b.classList.add('no'); b.disabled = true; buzz(); fails++;
+            const f = r.falsch || ['Falsch.', 'Ich hätte das auch gewählt. Verdächtig.'];
+            try { await frost(f[(fails - 1) % f.length]); } catch(_) {}
+          };
+          box.appendChild(b);
+        });
+        term.appendChild(box); scroll();
+      } catch(e){ fehler(e); }
+    });
+  }
+
+  // ---------- Rätsel: Schach ----------
+  const GLYPH = {k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'};
+  const DE = {k:'K',q:'D',r:'T',b:'L',n:'S',p:''};
+  function fenZuPos(fen){
+    const pos = {};
+    fen.split(' ')[0].split('/').forEach((row, r) => {
+      let f = 0;
+      for (const ch of row){ if (/\d/.test(ch)) { f += +ch; continue; } pos['abcdefgh'[f] + (8 - r)] = ch; f++; }
+    });
+    return pos;
+  }
+  function zugAusfuehren(pos, u){
+    const von = u.slice(0,2), nach = u.slice(2,4), p = pos[von];
+    if (p.toLowerCase() === 'k' && Math.abs(von.charCodeAt(0) - nach.charCodeAt(0)) === 2){
+      const r = nach[0] === 'g' ? ['h','f'] : ['a','d'];
+      pos[r[1] + von[1]] = pos[r[0] + von[1]]; delete pos[r[0] + von[1]];
+    }
+    if (p.toLowerCase() === 'p' && von[0] !== nach[0] && !pos[nach]) delete pos[nach[0] + von[1]];
+    pos[nach] = u[4] ? (p === p.toUpperCase() ? u[4].toUpperCase() : u[4]) : p;
+    delete pos[von];
+  }
+  function zugName(pos, u){
+    const p = pos[u.slice(0,2)].toLowerCase();
+    return DE[p] + u.slice(0,2) + (pos[u.slice(2,4)] ? 'x' : '–') + u.slice(2,4);
+  }
+
+  function schach(r, l){
+    return new Promise(async (fertig, fehler) => {
+      const K = r.knoten, gesamt = K[0].left;
+      let k = 0, pos = fenZuPos(K[0].fen), sel = null, busy = true, fails = 0, tippStufe = 0, letzte = [];
+      let brett, cap;
+      const istWeiss = sq => pos[sq] && pos[sq] === pos[sq].toUpperCase();
+      const sqEl = sq => brett.querySelector(`[data-sq="${sq}"]`);
+
+      function zeichne(){
+        brett.innerHTML = '';
+        for (let rr = 8; rr >= 1; rr--) for (let f = 0; f < 8; f++){
+          const sq = 'abcdefgh'[f] + rr, b = document.createElement('button');
+          b.type = 'button'; b.className = 'sq ' + ((f + rr) % 2 ? 'l' : 'd') + (letzte.includes(sq) ? ' last' : '');
+          b.dataset.sq = sq;
+          const p = pos[sq];
+          if (p){ const s = document.createElement('span'); s.className = p === p.toUpperCase() ? 'pw' : 'pb'; s.textContent = GLYPH[p.toLowerCase()] + '︎'; b.appendChild(s); }
+          if (rr === 1){ const c = document.createElement('span'); c.className = 'c cf'; c.textContent = 'abcdefgh'[f]; b.appendChild(c); }
+          if (f === 7){ const c = document.createElement('span'); c.className = 'c cr'; c.textContent = rr; b.appendChild(c); }
+          b.onclick = () => feld(sq);
+          brett.appendChild(b);
+        }
+        cap.textContent = `Weiß am Zug · Matt in ${gesamt} · Zug ${gesamt - K[k].left + 1}/${gesamt}`;
+      }
+      const marksWeg = () => brett.querySelectorAll('.sel,.tgt,.cap').forEach(e => e.classList.remove('sel','tgt','cap'));
+      function feld(sq){
+        if (busy || l !== lauf) return;
+        const legal = K[k].legal;
+        if (sel && legal.some(u => u.startsWith(sel + sq))){ const u = legal.find(u => u.startsWith(sel + sq)); sel = null; marksWeg(); versuche(u); return; }
+        marksWeg();
+        if (istWeiss(sq) && sq !== sel){
+          sel = sq; click(); sqEl(sq).classList.add('sel');
+          legal.filter(u => u.startsWith(sq)).forEach(u => { const t = u.slice(2,4), e = sqEl(t); e.classList.add('tgt'); if (pos[t]) e.classList.add('cap'); });
+        } else sel = null;
+      }
+      function lies(raw){
+        const s = raw.trim().replace(/[#+x×\-–\s!?]/gi, '');
+        const legal = K[k].legal;
+        if (/^[a-h][1-8][a-h][1-8][qrbn]?$/i.test(s)) return legal.includes(s.toLowerCase()) ? s.toLowerCase() : null;
+        const m = s.match(/^([KDQTRLBSN])?([a-h])?([1-8])?([a-h][1-8])$/i);
+        if (!m) return null;
+        const map = {k:'k',d:'q',q:'q',t:'r',r:'r',l:'b',b:'b',s:'n',n:'n'};
+        const fig = m[1] ? map[m[1].toLowerCase()] : 'p', nach = m[4].toLowerCase();
+        const c = legal.filter(u => u.slice(2,4) === nach && pos[u.slice(0,2)].toLowerCase() === fig
+          && (!m[2] || u[0] === m[2].toLowerCase()) && (!m[3] || u[1] === m[3]));
+        return c.length === 1 ? c[0] : c.length ? 'mehrdeutig' : null;
+      }
+      async function tipp(){
+        const t = (r.tipps || [])[gesamt - K[k].left] || [];
+        if (!t.length) { zeile('tipp: keiner. Du schaffst das.', 'warn'); return; }
+        const i = Math.min(tippStufe, t.length - 1); tippStufe++;
+        await tippe('tipp: ' + t[i], 'warn', 14);
+      }
+      async function versuche(u){
+        busy = true;
+        try {
+          const name = zugName(pos, u);
+          zugAusfuehren(pos, u); letzte = [u.slice(0,2), u.slice(2,4)]; zeichne();
+          await tippe('move ' + name, 'cmd', 26);
+          const g = K[k].good[u];
+          if (g && g.mate){
+            sqEl(Object.keys(pos).find(s => pos[s] === 'k')).classList.add('mate');
+            zeile('✓ SCHACHMATT', 'ok'); chime(); await pause(1400, l);
+            fertig(); return;
+          }
+          if (g){
+            zeile('✓ ' + ['stark.', 'weiter so.', 'gut.'][Math.floor(Math.random()*3)], 'ok');
+            await pause(500, l);
+            await frost(['Hm.', 'Unerwartet.', 'Berechne …', 'Das ändert nichts.'][gesamt - K[k].left] || 'Hm.', 26);
+            const bz = zugName(pos, g.reply);
+            zugAusfuehren(pos, g.reply); letzte = [g.reply.slice(0,2), g.reply.slice(2,4)];
+            k = g.next; pos = fenZuPos(K[k].fen); fails = 0; tippStufe = 0;
+            zeichne(); tone(260, .08, .04, 'triangle');
+            zeile('schwarz: ' + bz, 'dim');
+            busy = false; return;
+          }
+          fails++; buzz();
+          brett.classList.add('shake'); setTimeout(() => brett.classList.remove('shake'), 450);
+          const falle = (r.fallen || {})[u];
+          const f = r.falsch || ['Vorhersehbar.'];
+          await frost(falle || f[(fails - 1) % f.length], 20);
+          zeile(`✗ kein Matt in ${K[k].left}. Zug zurückgenommen.`, 'err');
+          await pause(700, l);
+          pos = fenZuPos(K[k].fen); letzte = []; zeichne();
+          if (fails === 3 || fails === 6) await tipp();
+          busy = false;
+        } catch(e){ fehler(e); }
+      }
+
+      try {
+        await tippe(r.aufgabe, 'ask', 18);
+        const wrap = document.createElement('div'); wrap.className = 'boardwrap';
+        brett = document.createElement('div'); brett.className = 'board';
+        cap = document.createElement('div'); cap.className = 'caption';
+        wrap.append(brett, cap); term.appendChild(wrap);
+        zeichne(); scroll();
+        const tb = document.createElement('button'); tb.className = 'tipbtn'; tb.textContent = '? Tipp anfordern';
+        tb.onclick = () => { if (!busy) tipp(); };
+        term.appendChild(tb);
+        await tippe('Figur antippen, dann Zielfeld. Oder unten eintippen (z. B. Lf4).', 'dim', 10);
+        prompt(true, 'Zug, z. B. Sf7 …');
+        beiEingabe = raw => {
+          if (busy || l !== lauf) return;
+          const u = lies(raw);
+          if (u === 'mehrdeutig'){ zeile(raw, 'cmd'); zeile('mehrdeutig – welche Figur? z. B. g5f7', 'warn'); return; }
+          if (!u){ zeile(raw, 'cmd'); zeile('✗ kein gültiger Zug', 'err'); buzz(); return; }
+          versuche(u);
+        };
+        busy = false;
+      } catch(e){ fehler(e); }
+    });
+  }
+
+  // ---------- Geschenk ----------
+  function esc(s){ return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+  function zeigeGeschenk(tag, t, frisch){
+    const g = t.geschenk, box = $('giftbox');
+    const label = `Türchen ${String(tag).padStart(2,'0')} · entschlüsselt`;
+    if (g.typ === 'gutschein'){
+      box.innerHTML = `<div class="gift ticket"><div class="star">⭐</div><div class="door-l">${label}</div><h1>GUTSCHEIN</h1>
+        <div class="big">${esc(g.gross)}</div><div class="what">${esc(g.unter || '')}</div><div class="rule"></div>
+        ${(g.zeilen || []).map(z => `<div class="row"><b>${esc(z[0])}</b><span>${esc(z[1])}</span></div>`).join('')}
+        ${g.klein ? `<div class="fine">${esc(g.klein)}</div>` : ''}${g.code ? `<div class="code">${esc(g.code)}</div>` : ''}</div>`;
+    } else {
+      box.innerHTML = `<div class="gift letter"><span class="door-l">${label}</span>
+        <div class="body">${esc(g.text)}</div>${g.bild ? `<img src="${esc(g.bild)}" alt="">` : ''}
+        <div class="sig">${esc(g.gruss || 'Jagoda')}</div></div>`;
+    }
+    box.insertAdjacentHTML('beforeend', `<div class="revhint">${g.typ === 'gutschein' ? '📸 Screenshot machen &amp; bei Jagoda einlösen' : ''}</div>
+      <div class="revbar"><button id="zurueck">← Tresor</button><button id="nochmal">Rätsel nochmal</button></div>`);
+    $('reveal').classList.add('on');
+    $('reveal').scrollTop = 0;
+    if (frisch) chime();
+    schnee();
+    $('zurueck').onclick = () => { $('reveal').classList.remove('on'); lauf++; zeigeHome(); };
+    $('nochmal').onclick = () => {
+      $('reveal').classList.remove('on');
+      oeffneTuer(tag, true);
+    };
+  }
+
+  let schneeAn = false;
+  function schnee(){
+    if (schneeAn) return; schneeAn = true;
+    const c = $('snow'), x = c.getContext('2d');
+    const fit = () => { c.width = innerWidth * devicePixelRatio; c.height = innerHeight * devicePixelRatio; };
+    fit(); addEventListener('resize', fit);
+    const flakes = Array.from({length: 120}, () => ({ x: Math.random(), y: Math.random() * -1, r: 1 + Math.random() * 2.6,
+      v: .0008 + Math.random() * .0018, w: Math.random() * 6.28, gold: Math.random() < .18 }));
+    (function frame(){
+      x.clearRect(0, 0, c.width, c.height);
+      for (const f of flakes){
+        f.y += f.v; f.w += .02;
+        if (f.y > 1.02){ f.y = -.02; f.x = Math.random(); }
+        x.beginPath(); x.arc((f.x + Math.sin(f.w) * .01) * c.width, f.y * c.height, f.r * devicePixelRatio, 0, 7);
+        x.fillStyle = f.gold ? 'rgba(232,193,112,.9)' : 'rgba(255,255,255,.85)'; x.fill();
+      }
+      requestAnimationFrame(frame);
+    })();
+  }
+
+  // ---------- Start ----------
+  $('start').addEventListener('click', function(){
+    try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch(_) {}
+    tone(880, .08, .04); tone(1320, .1, .04, 'square', .09);
+    this.remove();
+    const m = location.hash.match(/^#(\d{1,2})$/);
+    if (m && offen(+m[1])) oeffneTuer(+m[1]); else zeigeHome();
+  }, {once: true});
+})();
+</script>
+</body>
+</html>
