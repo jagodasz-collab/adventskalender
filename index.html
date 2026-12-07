@@ -418,8 +418,10 @@
           if (ok){ beiEingabe = null; prompt(false); zeile('✓ Schlüssel akzeptiert', 'ok'); chime(); fertig(); return; }
           fails++; buzz(); term.classList.add('shake'); setTimeout(() => term.classList.remove('shake'), 400);
           const f = r.falsch || ['Falsch.', 'Wieder falsch. Ich speichere das.', 'Ich könnte das ewig machen.'];
+          // Sind alle Sprüche verbraucht, kommen (falls vorhanden) die Sprüche für „danach“ statt Wiederholungen
+          const satz = (fails > f.length && r.danach) ? r.danach[(fails - f.length - 1) % r.danach.length] : f[(fails - 1) % f.length];
           zeile('✗ falsch', 'err');
-          try { await frost(f[(fails - 1) % f.length]); } catch(_) {}
+          try { await frost(satz); } catch(_) {}
         };
       } catch(e){ fehler(e); }
     });
