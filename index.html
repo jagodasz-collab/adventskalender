@@ -92,6 +92,14 @@
   .choices button{background:#04130a;border:1px solid #145c30;border-radius:8px;padding:11px 12px;text-align:left;cursor:pointer;color:var(--fg);font-size:14px}
   .choices button:active{background:#0c3a1c}
   .choices button.no{border-color:var(--err);color:var(--err);opacity:.6}
+  .songs{display:flex;flex-direction:column;gap:9px;margin:12px 0 6px}
+  .song{display:flex;gap:8px;align-items:stretch}
+  .song .play{flex:1;position:relative;overflow:hidden;background:#04130a;border:1px solid #145c30;border-radius:8px;padding:12px;text-align:left;cursor:pointer;color:var(--fg);font-size:14px}
+  .song .play .bar{position:absolute;left:0;bottom:0;height:3px;width:0;background:var(--fg);box-shadow:0 0 8px var(--fg)}
+  .song .play.on{border-color:var(--fg);background:#0a2a15}
+  .song .pick{background:none;border:1px solid var(--ice);color:var(--ice);border-radius:8px;padding:0 12px;cursor:pointer;font-size:12px}
+  .song.no .play,.song.no .pick{opacity:.4;border-color:var(--err);color:var(--err)}
+  .letter .dl{display:block;margin-top:12px;text-align:center;font:13px var(--mono);color:#7a0d1f;border:1px solid #7a0d1f;border-radius:6px;padding:9px;text-decoration:none}
   .tipbtn{background:none;border:1px dashed #145c30;border-radius:6px;color:var(--dim);padding:6px 10px;margin:8px 0;cursor:pointer;font-size:12px}
 
   #prompt{display:flex;align-items:center;gap:6px;border-top:1px solid #0f3a1d;padding:10px 14px;background:#020703}
@@ -310,7 +318,7 @@
   });
   const prompt = (an, ph = 'Antwort …') => { $('prompt').classList.toggle('off', !an); input.placeholder = ph; };
 
-  $('back').onclick = () => { lauf++; beiEingabe = null; zeigeHome(); };
+  $('back').onclick = () => { stopAudio(); lauf++; beiEingabe = null; zeigeHome(); };
 
   // ---------- Türchen ----------
   async function oeffneTuer(tag, nochmal = false){
@@ -340,6 +348,7 @@
       const r = t.raetsel;
       if (r.typ === 'schach') await schach(r, l);
       else if (r.typ === 'auswahl') await auswahl(r, l);
+      else if (r.typ === 'lieder') await lieder(r, l);
       else await antwort(r, l);
       pruefe(l);
       zeile('');
@@ -414,6 +423,48 @@
             try { await frost(f[(fails - 1) % f.length]); } catch(_) {}
           };
           box.appendChild(b);
+        });
+        term.appendChild(box); scroll();
+      } catch(e){ fehler(e); }
+    });
+  }
+
+  // ---------- Rätsel: Lieder (Hörproben, ohne Titel) ----------
+  const audio = new Audio(); audio.preload = 'none';
+  let audioBtn = null;
+  function stopAudio(){ audio.pause(); if (audioBtn){ audioBtn.classList.remove('on'); audioBtn.firstChild.textContent = audioBtn.dataset.label; } audioBtn = null; }
+  audio.addEventListener('timeupdate', () => { if (audioBtn && audio.duration) audioBtn.querySelector('.bar').style.width = (audio.currentTime / audio.duration * 100) + '%'; });
+  audio.addEventListener('ended', stopAudio);
+  function lieder(r, l){
+    return new Promise(async (fertig, fehler) => {
+      try {
+        // frische Links von Apple holen (alte können ablaufen), sonst gespeicherte nehmen
+        const urls = r.lieder.map(x => x.url);
+        fetch('https://itunes.apple.com/lookup?country=de&id=' + r.lieder.map(x => x.id).join(','))
+          .then(res => res.json()).then(j => j.results.forEach(t => { const i = r.lieder.findIndex(x => x.id === t.trackId); if (i >= 0 && t.previewUrl) urls[i] = t.previewUrl; }))
+          .catch(() => {});
+        await tippe(r.frage, 'ask', 16);
+        const box = document.createElement('div'); box.className = 'songs';
+        let fails = 0, done = false;
+        r.lieder.forEach((_, i) => {
+          const row = document.createElement('div'); row.className = 'song';
+          const play = document.createElement('button'); play.className = 'play';
+          play.dataset.label = `▶  Lied ${i + 1}`;
+          play.append(document.createTextNode(play.dataset.label)); const bar = document.createElement('span'); bar.className = 'bar'; play.appendChild(bar);
+          play.onclick = () => {
+            if (audioBtn === play){ stopAudio(); return; }
+            stopAudio(); audioBtn = play; play.classList.add('on'); play.firstChild.textContent = `❚❚  Lied ${i + 1}`;
+            audio.src = urls[i]; audio.play().catch(() => { zeile('✗ Abspielen blockiert – nochmal tippen.', 'err'); stopAudio(); });
+          };
+          const pick = document.createElement('button'); pick.className = 'pick'; pick.textContent = 'Das ist es';
+          pick.onclick = async () => {
+            if (done || l !== lauf || row.classList.contains('no')) return;
+            if (i === r.richtig){ done = true; stopAudio(); zeile(`> Lied ${i + 1}`, 'cmd'); zeile('✓ Schlüssel akzeptiert', 'ok'); chime(); fertig(); return; }
+            row.classList.add('no'); if (audioBtn === play) stopAudio(); buzz(); fails++;
+            const f = r.falsch || ['Falsch.'];
+            try { await frost(f[(fails - 1) % f.length]); } catch(_) {}
+          };
+          row.append(play, pick); box.appendChild(row);
         });
         term.appendChild(box); scroll();
       } catch(e){ fehler(e); }
@@ -571,6 +622,7 @@
     } else {
       box.innerHTML = `<div class="gift letter"><span class="door-l">${label}</span>
         <div class="body">${esc(g.text)}</div>${g.bild ? `<img src="${esc(g.bild)}" alt="">` : ''}
+        ${(g.downloads || []).map(d => `<a class="dl" href="${esc(d[1])}" download>⬇ ${esc(d[0])}</a>`).join('')}
         <div class="sig">${esc(g.gruss || 'Jagoda')}</div></div>`;
     }
     box.insertAdjacentHTML('beforeend', `<div class="revhint">${g.typ === 'gutschein' ? '📸 Screenshot machen &amp; bei Jagoda einlösen' : ''}</div>
@@ -579,7 +631,7 @@
     $('reveal').scrollTop = 0;
     if (frisch) chime();
     schnee();
-    $('zurueck').onclick = () => { $('reveal').classList.remove('on'); lauf++; zeigeHome(); };
+    $('zurueck').onclick = () => { stopAudio(); $('reveal').classList.remove('on'); lauf++; zeigeHome(); };
     $('nochmal').onclick = () => {
       $('reveal').classList.remove('on');
       oeffneTuer(tag, true);
