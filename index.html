@@ -648,7 +648,7 @@
           if (g){
             zeile('✓ ' + ['stark.', 'weiter so.', 'gut.'][Math.floor(Math.random()*3)], 'ok');
             await pause(500, l);
-            await frost(['Hm.', 'Unerwartet.', 'Berechne …', 'Das ändert nichts.'][gesamt - K[k].left] || 'Hm.', 26);
+            await frost((r.reaktionen || ['Hm.', 'Unerwartet.', 'Berechne …', 'Das ändert nichts.'])[gesamt - K[k].left] || 'Hm.', 26);
             const bz = zugName(pos, g.reply);
             zugAusfuehren(pos, g.reply); letzte = [g.reply.slice(0,2), g.reply.slice(2,4)];
             k = g.next; pos = fenZuPos(K[k].fen); fails = 0; tippStufe = 0;
